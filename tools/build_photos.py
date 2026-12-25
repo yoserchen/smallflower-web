@@ -282,6 +282,7 @@ os.makedirs(THUMBS, exist_ok=True)
 
 scored = {}
 done = 0
+n_dup = 0
 t0 = time.time()
 for nm, photos in sorted(idx.items()):
     sg = slugify(nm)
@@ -327,9 +328,24 @@ for nm, photos in sorted(idx.items()):
         done += 1
         if done % 500 == 0:
             print(f'  評分 {done}/{total}  ({time.time()-t0:.0f} 秒)')
+    # 同一張照片可能從兩個來源各進來一次：FB 匯出的原檔，和從 public/p 救回來的。
+    # 兩筆的編號（k）一樣、路徑不一樣，所以自動挑選會把它當成兩張不同的照片，
+    # 湊不滿 4 張時的補位那一段就會把同一張挑兩次。這裡照編號去重，
+    # 同一個編號留分數高的那一筆（通常就是原檔），順序不變。
+    if len(rows) > 1:
+        best = {}
+        for r in rows:
+            o = best.get(r['k'])
+            if o is None or r['sc'] > o['sc']:
+                best[r['k']] = r
+        if len(best) < len(rows):
+            n_dup += len(rows) - len(best)
+            rows = [r for r in rows if r is best[r['k']]]
     scored[nm] = {'s': sg, 'all': rows}
 
 print(f'評分完成，{done} 張，{time.time()-t0:.0f} 秒')
+if n_dup:
+    print(f'  同一張照片重複進來 {n_dup} 筆，已經合併（原檔與 public/p 救回來的那份）')
 
 # ---------- 3. 決定每種用哪 4 張 ----------
 picks_file = os.path.join(ROOT, 'tools/photo_picks.json')
