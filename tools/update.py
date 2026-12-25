@@ -69,13 +69,35 @@ if not xl:
     say('找不到主檔.xlsx。請從 Google 試算表下載（檔案 → 下載 → Microsoft Excel），')
     say(f'放到 {IN}/ 底下，再執行一次。')
     sys.exit(1)
-# 資料夾裡有好幾個 xlsx 時，用最近下載的那一個（不要挑到上次的舊檔）
-MASTER = max(xl, key=os.path.getmtime)
+from openpyxl import load_workbook                                    # noqa: E402
+
+
+def is_master(p):
+    """資料夾裡可能放了別的 xlsx（清單、報表⋯⋯），只有含『物種主檔』那一張的才算。"""
+    try:
+        w = load_workbook(p, read_only=True)
+        try:
+            return '物種主檔' in w.sheetnames
+        finally:
+            w.close()
+    except Exception:
+        return False
+
+
+# 資料夾裡有好幾個 xlsx 時，用最近下載、而且真的是主檔的那一個（不要挑到上次的舊檔）
+cand = [p for p in sorted(xl, key=os.path.getmtime, reverse=True) if is_master(p)]
+if not cand:
+    say('資料夾裡的 xlsx 都沒有「物種主檔」工作表，請確認下載的是對的檔案。')
+    for p in sorted(xl, key=os.path.getmtime, reverse=True):
+        say(f'　看過：{os.path.basename(p)}')
+    sys.exit(1)
+MASTER = cand[0]
 say(f'主檔：{os.path.basename(MASTER)}' + ('　（新的）' if xl_new else '　（沿用上次）'))
-if len(xl) > 1:
+if len(xl) - len(cand) > 0:
+    say(f'　（資料夾裡另外有 {len(xl) - len(cand)} 個 xlsx 不是主檔，已經略過）')
+elif len(xl) > 1:
     say('　（資料夾裡有 ' + str(len(xl)) + ' 個 xlsx，用了最新的這個；舊的建議刪掉）')
 
-from openpyxl import load_workbook                                    # noqa: E402
 wb = load_workbook(MASTER, data_only=True)
 if '物種主檔' not in wb.sheetnames:
     say('這個 xlsx 裡沒有「物種主檔」工作表，請確認下載的是對的檔案。'); sys.exit(1)
